@@ -27,7 +27,7 @@ from runtime.trace import Trace
 from runtime.work_items import WorkItems
 from tests.live.test_build_loop_live import _image_present
 from tests.live.test_review_panel_live import _without_rg
-from tests.pipelines.test_hotfix import SCORES, SOURCES, hotfix_ticket
+from tests.pipelines.test_hotfix import SOURCES, hotfix_ticket
 from tools.sandbox import sandbox_image
 
 RUN_ID = "live-hotfix-1"
@@ -95,8 +95,14 @@ def test_a_dry_run_fixes_the_incident_and_the_panel_reviews_it(tmp_path: Path) -
     assert doc["reproduction"]["reproduced"] is True
     assert doc["pull_request"]["url"] is None
     assert doc["fix"]["suite"]["passed"], doc["fix"]["suite"]["output_tail"]
-    paths = {entry["path"] for entry in doc["fix"]["files_changed"]}
-    assert SCORES in paths and not any(path.startswith("tests/") for path in paths), paths
+    # The fixer changes production code and no test. Whether it guards `average_rating` or its
+    # caller is its choice, so no one file is required. The reproduction's test is listed too.
+    changed = doc["fix"]["files_changed"]
+    fixed = {entry["path"] for entry in changed if entry["by"] == "fixer"}
+    assert fixed and fixed <= set(SOURCES), changed
+    assert {entry["path"] for entry in changed if entry["by"] != "fixer"} == set(
+        doc["reproduction"]["test_files"]
+    ), changed
 
     # The item did not move, the run is linked, and the source repository is as it was.
     assert after.status == "ready" and after.pipeline_run_ids == (RUN_ID,)
