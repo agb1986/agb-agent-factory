@@ -49,7 +49,7 @@ if "raw" in route:
     sys.exit(0)
 body = route.get("json")
 if body is not None:
-    sys.stdout.write(json.dumps([body] if "--slurp" in args else body))
+    sys.stdout.write(json.dumps(body))
 """
 
 

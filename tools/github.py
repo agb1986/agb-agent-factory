@@ -193,11 +193,14 @@ def gh(
     `data`, when given, is sent as the JSON request body on standard input. With `paginate`, every
     page of a list endpoint is fetched and the items are returned as one list. A 404 raises
     `ToolNotFoundError`, a 401 `ToolConfigError`, and any other failure `ToolExecutionError`.
+
+    `--slurp` is not passed, because `gh` before 2.48 does not have it. Without it `gh` prints the
+    pages of a list endpoint as one array, and `_pages` also reads one array per page.
     """
     _token_set()
     argv = ["gh", "api", "--hostname", HOST, "-X", method]
     if paginate:
-        argv += ["--paginate", "--slurp"]
+        argv.append("--paginate")
     if data is not None:
         argv += ["--input", "-"]
     argv.append(path)
@@ -213,12 +216,32 @@ def gh(
     if not proc.stdout.strip():
         return None
     try:
-        parsed = json.loads(proc.stdout)
-    except ValueError as exc:
+        if paginate:
+            return _pages(proc.stdout.decode("utf-8"))
+        return json.loads(proc.stdout)
+    except (ValueError, TypeError) as exc:
         raise ToolExecutionError(f"gh api {method} {path} printed no JSON") from exc
-    if paginate:
-        return [item for page in parsed for item in page]
-    return parsed
+
+
+def _pages(text: str) -> list[Any]:
+    """Return the items of every JSON array in `text`, in order, as one list.
+
+    `text` is what `gh api --paginate` printed for a list endpoint: one array holding every page,
+    or one array per page written one after another. Text that is not JSON raises `ValueError`,
+    and a JSON value that is not an array `TypeError`.
+    """
+    decoder = json.JSONDecoder()
+    items: list[Any] = []
+    at = 0
+    while at < len(text):
+        if text[at].isspace():
+            at += 1
+            continue
+        page, at = decoder.raw_decode(text, at)
+        if not isinstance(page, list):
+            raise TypeError("a page is not a JSON array")
+        items.extend(page)
+    return items
 
 
 def _number(value: Any, what: str) -> int:
