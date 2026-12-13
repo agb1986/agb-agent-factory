@@ -27,6 +27,7 @@ from tools.github import (
     commentable_lines,
     create_pr,
     footer,
+    gh,
     marker,
     origin_repository,
     read_issue,
@@ -245,6 +246,30 @@ def test_gh_maps_404_401_and_other_failures(fake: FakeGh, gh_repo: GithubRepo) -
     fake.route("GET", f"repos/{FULL}/issues/1", raw="not json")
     with pytest.raises(ToolExecutionError, match="printed no JSON"):
         read_issue(gh_repo.root, 1)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '[{"n": 1}, {"n": 2}]',
+        '[{"n": 1}][{"n": 2}]',
+        '[{"n": 1}]\n[{"n": 2}]\n',
+    ],
+)
+def test_gh_paginate_reads_one_array_or_one_array_per_page(
+    fake: FakeGh, gh_repo: GithubRepo, raw: str
+) -> None:
+    fake.route("GET", f"repos/{FULL}/labels", raw=raw)
+    assert gh(f"repos/{FULL}/labels", gh_repo.root, paginate=True) == [{"n": 1}, {"n": 2}]
+    assert fake.calls()[-1].paginate
+    # `gh` before 2.48 has no `--slurp` and exits 1 on it.
+    assert "--slurp" not in fake.raw_log()
+
+
+def test_gh_paginate_refuses_output_that_is_not_an_array(fake: FakeGh, gh_repo: GithubRepo) -> None:
+    fake.route("GET", f"repos/{FULL}/labels", raw='{"message": "not a list"}')
+    with pytest.raises(ToolExecutionError, match="printed no JSON"):
+        gh(f"repos/{FULL}/labels", gh_repo.root, paginate=True)
 
 
 def test_gh_needs_gh_token_and_never_starts_without_it(
