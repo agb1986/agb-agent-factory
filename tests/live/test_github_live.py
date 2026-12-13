@@ -31,7 +31,8 @@ def test_read_issue_and_read_pr(clone: Path) -> None:
     assert issue["number"] == 84
     assert issue["is_pull_request"] is False
     assert issue["note"] == github.UNTRUSTED_NOTE
-    pull = json.loads(github.read_pr(clone, 1))
-    assert pull["number"] == 1
+    # 31 is the first pull request of this repository; the numbers below it are issues.
+    pull = json.loads(github.read_pr(clone, 31))
+    assert pull["number"] == 31
     assert pull["base"]["repository"] == "agb1986/agb-agent-factory"
     assert pull["files"]
